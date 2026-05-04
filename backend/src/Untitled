@@ -1,0 +1,43 @@
+ ✔ Container bgtu-messenger-frontend-1 Recreated                                                                    0.4s
+Attaching to backend-1, frontend-1, minio-1, minio_init-1, nginx-1, postgres-1
+Container bgtu-messenger-minio-1 Waiting
+Container bgtu-messenger-minio-1 Healthy
+postgres-1  | 2026-04-17 11:58:11.591 UTC [93] FATAL:  role "-d" does not exist
+Container bgtu-messenger-minio_init-1 Waiting
+Container bgtu-messenger-postgres-1 Waiting
+Container bgtu-messenger-minio-1 Waiting   w Enable Watch   d Detach
+minio_init-1  | Added `local` successfully.
+minio_init-1  | mc: <ERROR> Unable to make bucket, please use `mc mb local/your-bucket-name`. Bucket name cannot be empty.
+minio_init-1  | mc: <ERROR> Unable to set anonymous `download` for `local/`. Bucket name cannot be empty.
+minio_init-1 exited with code 0
+Container bgtu-messenger-minio-1 Healthy
+Container bgtu-messenger-postgres-1 Healthy
+Container bgtu-messenger-minio_init-1 Exited Enable Watch   d Detach
+Container bgtu-messenger-backend-1 Waiting
+backend-1     | ◇ injected env (0) from .env // tip: ⌘ suppress logs { quiet: true }
+backend-1     | /app/src/config.js:7
+backend-1     |   if (!v) throw new Error(`Missing env: ${name}`);
+backend-1     |           ^
+backend-1     |
+backend-1     | Error: Missing env: JWT_ACCESS_SECRET
+backend-1     |     at required (/app/src/config.js:7:17)
+backend-1     |     at Object.<anonymous> (/app/src/config.js:19:19)
+backend-1     |     at Module._compile (node:internal/modules/cjs/loader:1521:14)
+backend-1     |     at Module._extensions..js (node:internal/modules/cjs/loader:1623:10)
+backend-1     |     at Module.load (node:internal/modules/cjs/loader:1266:32)
+backend-1     |     at Module._load (node:internal/modules/cjs/loader:1091:12)
+backend-1     |     at Module.require (node:internal/modules/cjs/loader:1289:19)
+backend-1     |     at require (node:internal/modules/helpers:182:18)
+backend-1     |     at Object.<anonymous> (/app/src/main.js:3:20)
+backend-1     |     at Module._compile (node:internal/modules/cjs/loader:1521:14)
+backend-1     |
+backend-1     | Node.js v20.20.2
+backend-1 exited with code 1
+Container bgtu-messenger-backend-1 Error dependency backend failed to start
+postgres-1    | 2026-04-17 11:58:16.642 UTC [102] FATAL:  role "-d" does not exist
+postgres-1    | 2026-04-17 11:58:21.694 UTC [110] FATAL:  role "-d" does not exist
+postgres-1    | 2026-04-17 11:58:26.744 UTC [118] FATAL:  role "-d" does not exist
+postgres-1    | 2026-04-17 11:58:31.800 UTC [126] FATAL:  role "-d" does not exist
+dependency failed to start: container bgtu-messenger-backend-1 exited (1)
+
+D:\Univer\bgtu-messenger>  o View Config   w Enable Watch   d Detach

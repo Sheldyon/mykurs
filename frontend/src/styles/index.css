@@ -1,0 +1,102 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+  }
+
+  body {
+    background-color: #000;
+    color: rgb(244 244 245);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, "Apple Color Emoji",
+      "Segoe UI Emoji", "Segoe UI Symbol", sans-serif;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    min-width: 0;
+  }
+
+  img,
+  video,
+  canvas,
+  svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+  }
+
+  /*
+    Global text wrapping:
+    Ensure *any* long word/URL/filename cannot overflow containers or force horizontal layout growth.
+  */
+  * {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    hyphens: auto;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+    color: inherit;
+    font-feature-settings: normal;
+    font-variant-ligatures: none;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /* Keep explicit safety rules for common editable areas. */
+  textarea,
+  [contenteditable='true'] {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    hyphens: auto;
+  }
+
+  a {
+    @apply text-primary-400;
+  }
+}
+
+@layer utilities {
+  @keyframes fadeUp {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .stagger-item {
+    opacity: 0;
+    animation: fadeUp 520ms ease-out forwards;
+  }
+
+  .stagger-delay-1 {
+    animation-delay: 0ms;
+  }
+  .stagger-delay-2 {
+    animation-delay: 140ms;
+  }
+  .stagger-delay-3 {
+    animation-delay: 280ms;
+  }
+  .stagger-delay-4 {
+    animation-delay: 420ms;
+  }
+  .stagger-delay-5 {
+    animation-delay: 560ms;
+  }
+}
+
