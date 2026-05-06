@@ -34,7 +34,7 @@ function TemplatesSidebar({ onInsert }) {
   }, [open, queryString]);
 
   return (
-    <div className="rounded-xl border border-primary-900/60 bg-black">
+    <div className="rounded-xl border border-primary-900/60 bg-black h-full overflow-hidden flex flex-col">
       <button
         className="flex w-full items-center justify-between gap-2 border-b border-primary-900/60 p-4 text-left"
         type="button"
@@ -45,7 +45,7 @@ function TemplatesSidebar({ onInsert }) {
       </button>
 
       {open ? (
-        <div className="p-4">
+        <div className="p-4 flex-1 overflow-hidden flex flex-col">
           <div className="grid gap-2">
             <input
               className="w-full rounded-md border border-primary-900/60 bg-black px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500"
@@ -66,7 +66,7 @@ function TemplatesSidebar({ onInsert }) {
 
           {error ? <div className="mt-3 rounded-md border border-red-700/60 bg-black p-3 text-sm text-red-300">{error}</div> : null}
 
-          <div className="mt-3 grid gap-2">
+          <div className="mt-3 grid gap-2 flex-1 overflow-auto pr-1">
             {templates.map((tpl) => (
               <div
                 key={tpl.template_id}
@@ -79,7 +79,7 @@ function TemplatesSidebar({ onInsert }) {
                 title="Перетащите шаблон в поле ввода"
               >
                 <div className="text-sm font-medium">{tpl.title}</div>
-                <div className="mt-1 line-clamp-3 whitespace-pre-wrap text-xs text-zinc-400">{tpl.content}</div>
+                <div className="mt-1 whitespace-pre-wrap text-xs text-zinc-400">{tpl.content}</div>
                 <div className="mt-2 flex flex-wrap items-center gap-3">
                   <button className="text-xs text-primary-300 hover:underline" type="button" onClick={() => onInsert(tpl.content)}>
                     Вставить
@@ -247,17 +247,35 @@ function MessageBubble({
         {!m.deleted_at && m.message_type === 'file' ? <div className="text-xs text-zinc-400">Файл</div> : null}
 
         {!m.deleted_at && m.attachments?.length ? (
-          <div className="mt-2 grid gap-1">
-            {m.attachments.map((a) => (
-              <a
-                key={a.attachment_id}
-                className="text-sm text-primary-300 hover:underline"
-                href={`/api/attachments/${a.attachment_id}/download${tokenQS}`}
-                download={a.original_name || guessFilenameFromUrl(a.file_url)}
-              >
-                {a.original_name || guessFilenameFromUrl(a.file_url)} — скачать
-              </a>
-            ))}
+          <div className="mt-2 grid gap-2">
+            {m.attachments.map((a) => {
+              const src = a?.local_url || a?.file_url || '';
+              const type = String(a?.file_type || '');
+              const name = a?.original_name || guessFilenameFromUrl(a?.file_url);
+              const isImage = type.startsWith('image/');
+              const isVideo = type.startsWith('video/');
+              const isLocalOnly = Boolean(a?.local_url) && !a?.attachment_id;
+              return (
+                <div key={a.attachment_id || `${name}-${src}`} className="grid gap-1">
+                  {isImage ? <img alt={name} src={src} className="max-h-80 w-full rounded-lg border border-primary-900/60 object-contain" /> : null}
+                  {isVideo ? <video className="max-h-80 w-full rounded-lg border border-primary-900/60" controls src={src} /> : null}
+
+                  {a?.attachment_id ? (
+                    <a
+                      className="text-sm text-primary-300 hover:underline"
+                      href={`/api/attachments/${a.attachment_id}/download${tokenQS}`}
+                      download={name}
+                    >
+                      {name} — скачать
+                    </a>
+                  ) : (
+                    <div className="text-sm text-zinc-300">
+                      {name} {isLocalOnly ? <span className="text-xs text-zinc-500">— загружается…</span> : null}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         ) : null}
 
@@ -408,6 +426,7 @@ export default function ChatsPage() {
   const scrollRef = useRef(null);
   const messageElsRef = useRef(new Map());
   const typingTimerRef = useRef(null);
+  const inputRef = useRef(null);
 
   const [searchName, setSearchName] = useState('');
   const [searchResults, setSearchResults] = useState([]);
@@ -492,7 +511,8 @@ export default function ChatsPage() {
         setOtherLastReadAt(other?.last_read_at ? new Date(other.last_read_at).toISOString() : null);
         const loadedPins = pinsRes.data.pins || [];
         setPins(loadedPins);
-        setPinActiveIdx(0); // newest pin is first (DESC)
+        // Show the newest pinned message by message date (so pinning an older message won't "steal" focus).
+        setPinActiveIdx(Math.max(0, (loadedPins?.length || 0) - 1));
       } catch {
         // ignore
       }
@@ -533,6 +553,43 @@ export default function ChatsPage() {
     }
     const currentReplyTo = replyTo?.message_id || null;
     const currentEditing = editing?.message_id || null;
+    const filesToSend = pendingFiles.slice();
+    const createTempId = () =>
+      (globalThis.crypto?.randomUUID?.() || `tmp-${Date.now()}-${Math.random().toString(16).slice(2)}`);
+
+    const tempMessageId = filesToSend.length ? createTempId() : null;
+    const tempMessageType = filesToSend.length && !trimmed ? 'file' : 'text';
+    const tempMessage =
+      filesToSend.length && !currentEditing
+        ? {
+            message_id: tempMessageId,
+            chat_id: activeChatId,
+            sender_id: user.user_id,
+            text: tempMessageType === 'text' ? trimmed : null,
+            audio_url: null,
+            message_type: tempMessageType,
+            reply_to_message_id: currentReplyTo || null,
+            reply_to: replyTo || null,
+            edited_at: null,
+            deleted_at: null,
+            deleted_by: null,
+            created_at: new Date().toISOString(),
+            attachments: filesToSend.map((f, idx) => ({
+              attachment_id: `local-${tempMessageId}-${idx}`,
+              file_url: '',
+              local_url: URL.createObjectURL(f),
+              file_type: f.type || 'application/octet-stream',
+              original_name: f.name
+            })),
+            reactions: []
+          }
+        : null;
+
+    if (tempMessage) {
+      setMessages((prev) => [...prev, tempMessage]);
+      requestAnimationFrame(() => scrollRef.current?.scrollIntoView({ behavior: 'smooth' }));
+    }
+
     setText('');
     setPendingFiles([]);
     setReplyTo(null);
@@ -546,18 +603,18 @@ export default function ChatsPage() {
         return;
       }
 
-      const messageType = pendingFiles.length && !trimmed ? 'file' : 'text';
+      const messageType = filesToSend.length && !trimmed ? 'file' : 'text';
       const { data: msgData } = await api.post(`/chats/${activeChatId}/messages`, {
         messageType,
         text: messageType === 'text' ? (trimmed || undefined) : undefined,
-        allowEmptyText: messageType === 'text' && !trimmed && pendingFiles.length > 0,
+        allowEmptyText: messageType === 'text' && !trimmed && filesToSend.length > 0,
         replyToMessageId: currentReplyTo || undefined
       });
 
       const messageId = msgData.message.message_id;
-      if (pendingFiles.length) {
+      if (filesToSend.length) {
         const form = new FormData();
-        for (const f of pendingFiles) form.append('files', f);
+        for (const f of filesToSend) form.append('files', f);
         await api.post(`/messages/${messageId}/attachments`, form);
       }
 
@@ -570,7 +627,11 @@ export default function ChatsPage() {
       }
       setError(e?.response?.data?.error ?? 'Ошибка отправки');
       setText(trimmed);
-      setPendingFiles((prev) => (prev.length ? prev : pendingFiles));
+      setPendingFiles((prev) => (prev.length ? prev : filesToSend));
+      if (tempMessageId) setMessages((prev) => prev.filter((x) => x.message_id !== tempMessageId));
+    } finally {
+      // Keep typing flow fast: focus stays in input after sending/errors.
+      requestAnimationFrame(() => inputRef.current?.focus());
     }
   }
 
@@ -637,8 +698,10 @@ export default function ChatsPage() {
         await api.post(`/chats/${activeChatId}/pins`, { messageId: m.message_id });
       }
       const { data } = await api.get(`/chats/${activeChatId}/pins`);
-      setPins(data.pins || []);
-      setPinActiveIdx(0);
+      const nextPins = data.pins || [];
+      setPins(nextPins);
+      // Keep focus on the newest by message date (orderedPins is sorted ascending).
+      setPinActiveIdx(Math.max(0, nextPins.length - 1));
     } catch (e) {
       toast.push({ type: 'error', message: e?.response?.data?.error ?? 'Ошибка закрепления' });
     }
@@ -684,6 +747,33 @@ export default function ChatsPage() {
       return;
     }
     setError(null);
+    const createTempId = () =>
+      (globalThis.crypto?.randomUUID?.() || `tmp-${Date.now()}-${Math.random().toString(16).slice(2)}`);
+    const tempMessageId = createTempId();
+    const tempMessage = {
+      message_id: tempMessageId,
+      chat_id: activeChatId,
+      sender_id: user.user_id,
+      text: null,
+      audio_url: null,
+      message_type: 'file',
+      reply_to_message_id: null,
+      reply_to: null,
+      edited_at: null,
+      deleted_at: null,
+      deleted_by: null,
+      created_at: new Date().toISOString(),
+      attachments: Array.from(files).map((f, idx) => ({
+        attachment_id: `local-${tempMessageId}-${idx}`,
+        file_url: '',
+        local_url: URL.createObjectURL(f),
+        file_type: f.type || 'application/octet-stream',
+        original_name: f.name
+      })),
+      reactions: []
+    };
+    setMessages((prev) => [...prev, tempMessage]);
+    requestAnimationFrame(() => scrollRef.current?.scrollIntoView({ behavior: 'smooth' }));
     try {
       const { data: msgData } = await api.post(`/chats/${activeChatId}/messages`, { messageType: 'file' });
       const messageId = msgData.message.message_id;
@@ -699,6 +789,7 @@ export default function ChatsPage() {
         return;
       }
       setError(e?.response?.data?.error ?? 'Ошибка отправки файла');
+      setMessages((prev) => prev.filter((x) => x.message_id !== tempMessageId));
     }
   }
 
@@ -877,6 +968,30 @@ export default function ChatsPage() {
     return set;
   }, [pins]);
 
+  const orderedPins = useMemo(() => {
+    // Show the earliest pinned MESSAGE first (by message.created_at), then later ones.
+    // Fallback: pinned_at when message timestamp is missing.
+    const arr = Array.isArray(pins) ? [...pins] : [];
+    const ts = (p) => {
+      const msgCreatedAt = p?.message?.created_at ? new Date(p.message.created_at).getTime() : Number.NaN;
+      if (!Number.isNaN(msgCreatedAt)) return msgCreatedAt;
+      const pinnedAt = p?.pinned_at ? new Date(p.pinned_at).getTime() : Number.NaN;
+      if (!Number.isNaN(pinnedAt)) return pinnedAt;
+      return 0;
+    };
+    arr.sort((a, b) => ts(a) - ts(b));
+    return arr;
+  }, [pins]);
+
+  useEffect(() => {
+    // Keep active index valid when pins count changes.
+    setPinActiveIdx((i) => {
+      const n = orderedPins.length;
+      if (!n) return 0;
+      return Math.max(0, Math.min(i, n - 1));
+    });
+  }, [orderedPins.length]);
+
   const otherIsTyping = useMemo(() => {
     const now = Date.now();
     for (const [uid, ts] of typingByUserId.entries()) {
@@ -894,9 +1009,13 @@ export default function ChatsPage() {
 
   return (
     <div
-      className={`grid gap-4 ${user.role === 'instructor' ? 'lg:grid-cols-[340px_minmax(0,1fr)_340px]' : 'md:grid-cols-[340px_minmax(0,1fr)]'}`}
+      className={`grid gap-4 ${
+        user.role === 'instructor'
+          ? 'lg:grid-cols-[300px_minmax(0,1fr)_300px] xl:grid-cols-[320px_minmax(0,1fr)_320px]'
+          : 'md:grid-cols-[340px_minmax(0,1fr)]'
+      } h-[calc(100vh-120px)] overflow-hidden`}
     >
-      <div className="min-w-0 rounded-xl border border-primary-900/60 bg-black p-4">
+      <div className="min-w-0 rounded-xl border border-primary-900/60 bg-black p-4 h-full overflow-hidden flex flex-col">
         <div className="flex items-center justify-between">
           <h1 className="font-semibold">Чаты</h1>
         </div>
@@ -940,16 +1059,21 @@ export default function ChatsPage() {
           </div>
         ) : null}
 
-        <div className="mt-4 grid gap-2">
+        <div className="mt-4 flex flex-1 flex-col gap-2 overflow-auto pr-1">
           {chats.map((c) => (
             <button
               key={c.chat_id}
               type="button"
               onClick={() => setActiveChatId(c.chat_id)}
-              className={`min-w-0 rounded-lg border border-primary-900/60 bg-black px-4 py-3 text-left text-sm hover:bg-primary-950/20 ${c.chat_id === activeChatId ? 'border-primary-600/70 bg-primary-950/20' : ''}`}
+              className={`w-full min-w-0 rounded-lg border border-primary-900/60 bg-black px-3 py-1.5 text-left text-sm hover:bg-primary-950/20 ${c.chat_id === activeChatId ? 'border-primary-600/70 bg-primary-950/20' : ''}`}
             >
-              <div className="min-w-0 truncate font-medium">{(user.role === 'applicant' ? c.assistant?.name : c.applicant?.name) ?? '—'}</div>
-              <div className="mt-1 min-w-0 truncate text-xs text-zinc-400">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0 truncate font-medium leading-tight">{(user.role === 'applicant' ? c.assistant?.name : c.applicant?.name) ?? '—'}</div>
+                <div className="shrink-0">
+                  <BubbleAvatar user={user.role === 'applicant' ? c.assistant : c.applicant} onClick={() => onAvatarClick(user.role === 'applicant' ? c.assistant : c.applicant)} />
+                </div>
+              </div>
+              <div className="mt-0 min-w-0 truncate text-xs leading-tight text-zinc-400">
                 Обновлено: {c.last_message_at ? new Date(c.last_message_at).toLocaleString() : '—'}
               </div>
             </button>
@@ -958,7 +1082,7 @@ export default function ChatsPage() {
         </div>
       </div>
 
-      <div className="min-w-0 rounded-xl border border-primary-900/60 bg-black">
+      <div className="min-w-0 rounded-xl border border-primary-900/60 bg-black h-full overflow-hidden flex flex-col">
         <div className="border-b border-primary-900/60 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -1030,33 +1154,57 @@ export default function ChatsPage() {
           </div>
         </div>
 
-        <div className={`relative overflow-auto p-4 ${user.role === 'instructor' ? 'h-[560px]' : 'h-[520px]'}`}>
+        <div className="relative overflow-auto p-4 flex-1">
           <div className="sticky top-0 z-20 mb-3 h-[64px] w-full">
-            {pins?.length ? (
+            {orderedPins?.length ? (
               <div
                 className="h-full w-full overflow-hidden rounded-xl border border-primary-900/60 bg-black/90 p-3 backdrop-blur"
                 tabIndex={0}
                 onKeyDown={(e) => {
-                  if (!pins?.length) return;
-                  if (e.key === 'ArrowDown') {
+                  if (!orderedPins?.length) return;
+                  if (e.key === 'ArrowRight') {
                     e.preventDefault();
-                    setPinActiveIdx((i) => (i + 1) % pins.length);
+                    setPinActiveIdx((i) => (i + 1) % orderedPins.length);
                     return;
                   }
-                  if (e.key === 'ArrowUp') {
+                  if (e.key === 'ArrowLeft') {
                     e.preventDefault();
-                    setPinActiveIdx((i) => (i - 1 + pins.length) % pins.length);
+                    setPinActiveIdx((i) => (i - 1 + orderedPins.length) % orderedPins.length);
                   }
                 }}
-                title="Фокус: ↑/↓ чтобы листать закреплённые"
+                title="Фокус: ←/→ чтобы листать закреплённые"
               >
                 <div className="flex flex-nowrap items-center justify-between gap-2 whitespace-nowrap">
                   <div className="text-xs font-semibold text-primary-200">Закреплённое</div>
-                  <div className="text-[11px] text-zinc-400">{pins.length > 1 ? `↑/↓ ${pinActiveIdx + 1}/${pins.length}` : null}</div>
+                  <div className="flex items-center gap-2">
+                    {orderedPins.length > 1 ? (
+                      <>
+                        <button
+                          className="rounded-md border border-primary-900/60 bg-black px-2 py-0.5 text-[11px] text-primary-200 hover:bg-primary-950/20"
+                          type="button"
+                          onClick={() => setPinActiveIdx((i) => (i - 1 + orderedPins.length) % orderedPins.length)}
+                          title="Предыдущее закреплённое"
+                        >
+                          ←
+                        </button>
+                        <div className="text-[11px] text-zinc-400">
+                          {pinActiveIdx + 1}/{orderedPins.length}
+                        </div>
+                        <button
+                          className="rounded-md border border-primary-900/60 bg-black px-2 py-0.5 text-[11px] text-primary-200 hover:bg-primary-950/20"
+                          type="button"
+                          onClick={() => setPinActiveIdx((i) => (i + 1) % orderedPins.length)}
+                          title="Следующее закреплённое"
+                        >
+                          →
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
                 </div>
 
                 {(() => {
-                  const p = pins[Math.max(0, Math.min(pinActiveIdx, pins.length - 1))];
+                  const p = orderedPins[Math.max(0, Math.min(pinActiveIdx, orderedPins.length - 1))];
                   const msg = p?.message || null;
                   const id = p?.message_id || msg?.message_id;
                   return (
@@ -1101,11 +1249,13 @@ export default function ChatsPage() {
                 onReply={(msg) => {
                   setEditing(null);
                   setReplyTo(msg);
+                  requestAnimationFrame(() => inputRef.current?.focus());
                 }}
                 onEdit={(msg) => {
                   setReplyTo(null);
                   setEditing(msg);
                   setText(msg?.text || '');
+                  requestAnimationFrame(() => inputRef.current?.focus());
                 }}
                 onDelete={deleteMessage}
                 confirmDelete={confirmDeleteId === m.message_id}
@@ -1168,15 +1318,22 @@ export default function ChatsPage() {
               </div>
             ) : null}
             <textarea
-              className="min-h-20 w-full rounded-md border border-primary-900/60 bg-black px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500"
+              className={`w-full resize-none rounded-md border border-primary-900/60 bg-black px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 ${user.role === 'instructor' ? 'min-h-24' : 'min-h-16'}`}
               placeholder={user.role === 'instructor' ? 'Введите сообщение или перетащите шаблон сюда…' : 'Введите сообщение…'}
               value={text}
+              ref={inputRef}
               onChange={(e) => {
                 const v = e.target.value;
                 setText(v);
                 if (typingTimerRef.current) window.clearTimeout(typingTimerRef.current);
                 emitTyping(Boolean(v.trim()));
                 typingTimerRef.current = window.setTimeout(() => emitTyping(false), 1500);
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return;
+                if (e.shiftKey) return; // Shift+Enter -> newline
+                e.preventDefault(); // Enter -> send
+                sendText();
               }}
               disabled={!activeChatId}
             />
@@ -1255,7 +1412,7 @@ export default function ChatsPage() {
       </div>
 
       {user.role === 'instructor' ? (
-        <div className="min-w-0">
+        <div className="min-w-0 h-full overflow-hidden">
           <TemplatesSidebar onInsert={insertTemplate} />
         </div>
       ) : null}
@@ -1294,4 +1451,3 @@ export default function ChatsPage() {
     </div>
   );
 }
-

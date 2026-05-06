@@ -748,18 +748,61 @@ export default function ProfilePage() {
 
       <div className="rounded-xl border border-primary-900/60 bg-black p-6 md:col-span-2">
         <h2 className="text-lg font-semibold">Смена пароля</h2>
-        <form className="mt-4 grid gap-3 md:max-w-md" onSubmit={changePassword}>
+        <form className="mt-4 grid gap-3 md:max-w-md" onSubmit={changePassword} autoComplete="off">
+          {/* Mitigate Chrome/Google Password Manager suggestions for this form. */}
+          <input
+            tabIndex={-1}
+            aria-hidden="true"
+            className="hidden"
+            autoComplete="username"
+            name="username"
+            type="text"
+          />
+          <input
+            tabIndex={-1}
+            aria-hidden="true"
+            className="hidden"
+            autoComplete="current-password"
+            name="password"
+            type="password"
+          />
           <label className="grid gap-1 text-sm">
             Текущий пароль
-            <input className="rounded-md border border-primary-900/60 bg-black px-3 py-2 text-zinc-100" value={pwCurrent} onChange={(e) => setPwCurrent(e.target.value)} type="password" autoComplete="current-password" />
+            <input
+              className="rounded-md border border-primary-900/60 bg-black px-3 py-2 text-zinc-100"
+              value={pwCurrent}
+              onChange={(e) => setPwCurrent(e.target.value)}
+              type="text"
+              style={{ WebkitTextSecurity: 'disc' }}
+              name="pwCurrent"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              readOnly
+              onFocus={(e) => e.currentTarget.removeAttribute('readonly')}
+            />
           </label>
           <label className="grid gap-1 text-sm">
             Новый пароль
-            <input className="rounded-md border border-primary-900/60 bg-black px-3 py-2 text-zinc-100" value={pwNew} onChange={(e) => setPwNew(e.target.value)} type="password" autoComplete="new-password" />
+            <input
+              className="rounded-md border border-primary-900/60 bg-black px-3 py-2 text-zinc-100"
+              value={pwNew}
+              onChange={(e) => setPwNew(e.target.value)}
+              type="text"
+              style={{ WebkitTextSecurity: 'disc' }}
+              name="pwNew"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              readOnly
+              onFocus={(e) => e.currentTarget.removeAttribute('readonly')}
+            />
           </label>
 
           {pwError ? <div className="rounded-md border border-red-700/60 bg-black p-3 text-sm text-red-300">{pwError}</div> : null}
-          {pwOk ? <div className="rounded-md border border-primary-700/60 bg-black p-3 text-sm text-primary-200">Пароль изменён</div> : null}
+          {pwOk ? <div className="rounded-md border border-green-700/60 bg-black p-3 text-sm text-green-300">Пароль изменён</div> : null}
 
           <button className="rounded-md bg-primary-600 px-4 py-2 font-medium text-white hover:bg-primary-700 disabled:opacity-50" disabled={pwSaving} type="submit">
             {pwSaving ? 'Сохраняем…' : 'Изменить пароль'}

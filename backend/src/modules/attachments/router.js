@@ -13,6 +13,23 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 
 
 const router = express.Router();
 
+function normalizeOriginalName(rawName) {
+  const s = String(rawName || '').trim();
+  if (!s) return '';
+  // Multer/Busboy can decode multipart filenames as latin1 in some environments,
+  // which turns UTF-8 Cyrillic into "ÐŸÑ€..." garbage. Heuristic: prefer latin1->utf8
+  // when it produces more readable (non-ASCII) output.
+  try {
+    const utf8 = Buffer.from(s, 'latin1').toString('utf8');
+    const looksGarbled = /[ÐÑ]/.test(s);
+    const utf8HasReplacement = /\uFFFD/.test(utf8);
+    if (looksGarbled && !utf8HasReplacement) return utf8;
+    return s;
+  } catch {
+    return s;
+  }
+}
+
 function getKeyFromPublicUrl(fileUrl) {
   const raw = String(fileUrl || '');
   return raw.startsWith('/files/') ? raw.slice('/files/'.length) : raw;
@@ -59,7 +76,8 @@ router.post(
 
     const attachments = [];
     for (const file of files) {
-      const key = makeObjectKey({ prefix: 'attachments', originalName: file.originalname });
+      const originalName = normalizeOriginalName(file.originalname) || 'file';
+      const key = makeObjectKey({ prefix: 'attachments', originalName });
       await putBuffer({ key, buffer: file.buffer, contentType: file.mimetype });
       const fileUrl = publicFileUrl(key);
 
@@ -67,7 +85,7 @@ router.post(
         message_id: message.message_id,
         file_url: fileUrl,
         file_type: file.mimetype || 'application/octet-stream',
-        original_name: file.originalname || null
+        original_name: originalName || null
       });
       attachments.push(attachment);
     }

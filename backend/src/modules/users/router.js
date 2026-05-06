@@ -442,6 +442,20 @@ router.post(
   requireAuth,
   upload.single('avatar'),
   async (req, res) => {
+    function normalizeOriginalName(rawName) {
+      const s = String(rawName || '').trim();
+      if (!s) return '';
+      try {
+        const utf8 = Buffer.from(s, 'latin1').toString('utf8');
+        const looksGarbled = /[ÐÑ]/.test(s);
+        const utf8HasReplacement = /\uFFFD/.test(utf8);
+        if (looksGarbled && !utf8HasReplacement) return utf8;
+        return s;
+      } catch {
+        return s;
+      }
+    }
+
     const file = req.file;
     if (!file) return res.status(400).json({ error: 'avatar is required' });
     if (!String(file.mimetype || '').startsWith('image/')) return res.status(400).json({ error: 'Avatar must be an image' });
@@ -449,7 +463,8 @@ router.post(
     const user = await User.findByPk(req.user.sub);
     if (!user) return res.status(404).json({ error: 'User not found' });
 
-    const key = makeObjectKey({ prefix: 'avatars', originalName: file.originalname || 'avatar' });
+    const originalName = normalizeOriginalName(file.originalname) || 'avatar';
+    const key = makeObjectKey({ prefix: 'avatars', originalName });
     await putBuffer({ key, buffer: file.buffer, contentType: file.mimetype });
     user.avatar_url = publicFileUrl(key);
     await user.save();
